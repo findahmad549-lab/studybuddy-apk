@@ -33,6 +33,7 @@ import com.example.ui.StudyHubViewModel
 import com.example.ui.screens.StudyHubScreen
 import com.example.ui.screens.VaultGateScreen
 import com.example.ui.screens.VaultSpaceScreen
+import com.example.ui.screens.YouTubeOnlyScreen
 import com.example.ui.theme.AcademicSky
 import com.example.ui.theme.MidnightBg
 import com.example.ui.theme.SlateCardElevated
@@ -109,6 +110,7 @@ class MainActivity : ComponentActivity() {
                                         uiState = uiState,
                                         onSetupUsernameChanged = viewModel::onSetupUsernameChanged,
                                         onSetupSecretCodeChanged = viewModel::onSetupSecretCodeChanged,
+                                        onSetupYoutubeCodeChanged = viewModel::onSetupYoutubeCodeChanged,
                                         onCompleteSetup = viewModel::completeOneTimeSetup,
                                         onGateUsernameChanged = viewModel::onGateUsernameChanged,
                                         onUnlockWithUsername = viewModel::unlockWithUsername,
@@ -125,6 +127,7 @@ class MainActivity : ComponentActivity() {
                                         onLockAndReturn = viewModel::lockAndReturnToStudy,
                                         onOpenSettings = viewModel::setShowSettingsDialog,
                                         onUpdateSecretCode = viewModel::updateSecretCode,
+                                        onUpdateYoutubeCode = viewModel::updateYoutubeCode,
                                         onUpdateStudyWebUrl = viewModel::updateStudyWebUrl,
                                         onResetRegistration = viewModel::resetDeviceRegistration,
                                         onAddCustomLink = viewModel::addCustomLink,
@@ -136,6 +139,12 @@ class MainActivity : ComponentActivity() {
                                         onDeletePhoto = viewModel::deletePhoto,
                                         onSaveNote = viewModel::saveNote,
                                         onDeleteNote = viewModel::deleteNote
+                                    )
+                                }
+
+                                AppScreen.YOUTUBE_ONLY -> {
+                                    YouTubeOnlyScreen(
+                                        onLockAndReturn = viewModel::lockAndReturnToStudy
                                     )
                                 }
                             }

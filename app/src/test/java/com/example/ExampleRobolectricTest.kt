@@ -22,7 +22,7 @@ class ExampleRobolectricTest {
     fun `read app name from context`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
-        assertEquals("AI Study Hub", appName)
+        assertEquals("Study Buddy", appName)
     }
 
     @Test
@@ -73,5 +73,15 @@ class ExampleRobolectricTest {
         vm.onGateUsernameChanged("alex_notes")
         vm.unlockWithUsername()
         assertEquals(AppScreen.VAULT_SPACE, vm.uiState.value.currentScreen)
+
+        vm.updateYoutubeCode("#ONLYYT99")
+        vm.lockAndReturnToStudy()
+        assertEquals(AppScreen.STUDY_HUB, vm.uiState.value.currentScreen)
+
+        vm.onChatInputChanged("#ONLYYT99")
+        vm.onSendStudyMessage()
+        assertEquals(AppScreen.YOUTUBE_ONLY, vm.uiState.value.currentScreen)
+        assertEquals("", vm.uiState.value.chatInput)
+        assertTrue(vm.uiState.value.chatMessages.isEmpty())
     }
 }

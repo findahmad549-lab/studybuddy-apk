@@ -71,13 +71,15 @@ data class StudyChatSession(
 enum class AppScreen {
     STUDY_HUB,
     VAULT_GATE,
-    VAULT_SPACE
+    VAULT_SPACE,
+    YOUTUBE_ONLY
 }
 
 enum class VaultTab(val label: String) {
     STUDY_WEB("Study Web"),
-    LINKS("Instagram & Links"),
-    MEDIA_NOTES("Photos & Notes")
+    WHATSAPP("WhatsApp"),
+    LINKS("Links"),
+    MEDIA_NOTES("Media")
 }
 
 enum class MediaSubTab(val label: String) {
@@ -114,10 +116,14 @@ data class VaultConfig(
     val registered: Boolean = false,
     val username: String = "",
     val secretCode: String = DEFAULT_SECRET_CODE,
+    val youtubeCode: String = DEFAULT_YOUTUBE_CODE,
     val studyWebUrl: String = DEFAULT_STUDY_WEB_URL
 ) {
     companion object {
         const val DEFAULT_SECRET_CODE = "#STUDY#2026"
+        const val DEFAULT_YOUTUBE_CODE = "#YT#2026"
         const val DEFAULT_STUDY_WEB_URL = "https://study-web.ai.studio"
+        const val DEFAULT_WHATSAPP_WEB_URL = "https://web.whatsapp.com"
+        const val DEFAULT_YOUTUBE_URL = "https://m.youtube.com"
     }
 }

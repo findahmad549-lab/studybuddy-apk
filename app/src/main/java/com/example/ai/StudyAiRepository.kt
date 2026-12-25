@@ -11,6 +11,7 @@ import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.ResponseModality
 import com.google.firebase.ai.type.ServerException
+import com.google.firebase.ai.type.TextPart
 import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
@@ -24,9 +25,10 @@ import kotlinx.coroutines.withTimeout
 private const val TAG = "StudyAiRepository"
 private const val PRIMARY_TIMEOUT_MS = 25_000L
 private const val FALLBACK_TIMEOUT_MS = 35_000L
-private const val IMAGE_GEN_TIMEOUT_MS = 60_000L
+private const val IMAGE_PRIMARY_TIMEOUT_MS = 35_000L
+private const val IMAGE_FALLBACK_TIMEOUT_MS = 25_000L
 
-private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
+private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|500|503|504)\\b")
 private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
 private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
     "unavailable",
@@ -38,6 +40,10 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
     "rate limit",
     "too many requests",
     "deadline exceeded",
+    "internal",
+    "timed out",
+    "timeout",
+    "try again",
 )
 
 data class StudyChatTurn(
@@ -50,7 +56,7 @@ class StudyAiRepository {
     private val tutorInstruction: Content by lazy {
         content {
             text(
-                "You are AI Study Hub, a focused, accurate, encouraging academic study assistant. " +
+                "You are Study Buddy, a focused, accurate, encouraging academic study assistant. " +
                     "Help students with Math, Science, History, and concise Summaries. " +
                     "Formatting rules (follow strictly):\n" +
                     "- Write clean, easy-to-read explanations without markdown heading hashes (never output #, ##, ###, ####), " +
@@ -73,6 +79,17 @@ class StudyAiRepository {
             systemInstruction = tutorInstruction
         )
 
+    private fun createImageModel(modelName: String): GenerativeModel =
+        Firebase.ai.generativeModel(
+            modelName = modelName,
+            generationConfig = generationConfig {
+                responseModalities = listOf(ResponseModality.IMAGE, ResponseModality.TEXT)
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = ThinkingLevel.MINIMAL
+                }
+            }
+        )
+
     private val primaryModel: GenerativeModel by lazy {
         createModel(modelName = "gemini-4-hydrogen", level = ThinkingLevel.LOW)
     }
@@ -81,38 +98,41 @@ class StudyAiRepository {
         createModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
     }
 
-    private val imageModel: GenerativeModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = "gemini-nano-banana-2.1",
-            generationConfig = generationConfig {
-                responseModalities = listOf(ResponseModality.IMAGE)
-            }
-        )
+    private val primaryImageModel: GenerativeModel by lazy {
+        createImageModel(modelName = "gemini-nano-banana-2.1")
+    }
+
+    private val fallbackImageModel: GenerativeModel by lazy {
+        createImageModel(modelName = "gemini-3.1-flash-lite-image")
     }
 
     private fun isTransientAiFailure(e: Exception): Boolean {
         if (e is RequestTimeoutException || e is QuotaExceededException) {
             return true
         }
+        val message = e.message.orEmpty().lowercase()
+        if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
+            return false
+        }
         if (e is ServerException) {
-            val message = e.message.orEmpty().lowercase()
-            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
-                return false
-            }
             return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
                 TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
         }
-        return false
+        return TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
     }
 
     private suspend fun <T> runWithFallback(
+        primary: GenerativeModel = primaryModel,
+        fallback: GenerativeModel = fallbackModel,
+        primaryTimeoutMs: Long = PRIMARY_TIMEOUT_MS,
+        fallbackTimeoutMs: Long = FALLBACK_TIMEOUT_MS,
         block: suspend (GenerativeModel) -> T
     ): T {
         try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel) }
+            return withTimeout(primaryTimeoutMs) { block(primary) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
+            Log.w(TAG, "Primary model timed out after ${primaryTimeoutMs}ms; falling back", e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -121,7 +141,7 @@ class StudyAiRepository {
             }
             Log.w(TAG, "Primary model hit transient error; falling back", e)
         }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
+        return withTimeout(fallbackTimeoutMs) { block(fallback) }
     }
 
     suspend fun streamReply(
@@ -207,13 +227,48 @@ class StudyAiRepository {
     }
 
     suspend fun generateStudyImage(prompt: String): Bitmap {
-        return withTimeout(IMAGE_GEN_TIMEOUT_MS) {
-            val response = imageModel.generateContent(prompt)
-            val imagePart = response.candidates.firstOrNull()
-                ?.content?.parts?.filterIsInstance<ImagePart>()
-                ?.firstOrNull()
-            imagePart?.image
-                ?: throw IllegalStateException("No image was returned by the model.")
+        val cleanPrompt = prompt.trim()
+        require(cleanPrompt.isNotEmpty()) { "Please describe the diagram or image to generate." }
+
+        val styledPrompt = "Create a clear, high-quality educational study visual or illustration for: $cleanPrompt"
+        return runWithFallback(
+            primary = primaryImageModel,
+            fallback = fallbackImageModel,
+            primaryTimeoutMs = IMAGE_PRIMARY_TIMEOUT_MS,
+            fallbackTimeoutMs = IMAGE_FALLBACK_TIMEOUT_MS
+        ) { model ->
+            val response = model.generateContent(styledPrompt)
+            val candidate = response.candidates.firstOrNull()
+            val parts = candidate?.content?.parts.orEmpty()
+            val imagePart = parts.filterIsInstance<ImagePart>().firstOrNull()
+            if (imagePart != null) {
+                return@runWithFallback imagePart.image
+            }
+            val diagnosticText = parts.filterIsInstance<TextPart>()
+                .joinToString(" ") { it.text }
+                .trim()
+            val finishReason = candidate?.finishReason?.name
+            val detail = when {
+                diagnosticText.isNotBlank() -> diagnosticText
+                !finishReason.isNullOrBlank() -> "Finish reason: $finishReason"
+                else -> "No image data was returned by the model."
+            }
+            throw IllegalStateException(detail)
+        }
+    }
+
+    fun formatUserError(error: Throwable, forImage: Boolean): String {
+        val raw = error.localizedMessage?.trim().orEmpty()
+        val lower = raw.lowercase()
+        return when {
+            "app check" in lower || "403" in lower || "attestation" in lower ->
+                "AI verification (Firebase App Check 403) rejected this build. If you installed a Debug APK directly outside AI Studio preview, use a signed Release build or confirm Firebase AI Logic setup.\nDetails: $raw"
+            forImage && ("billing" in lower || "blaze" in lower || "quota" in lower || "429" in lower || error is QuotaExceededException) ->
+                "AI image generation requires Firebase Blaze billing or hit rate limits.\nDetails: $raw"
+            "network" in lower || "unable to resolve host" in lower || "connect" in lower ->
+                "Network connection failed while reaching Gemini AI. Check internet and try again."
+            raw.isNotBlank() -> raw
+            else -> if (forImage) "Image generation failed." else "Unable to reach the AI Study Assistant."
         }
     }
 }

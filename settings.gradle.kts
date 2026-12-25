@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "AI Study Hub"
+rootProject.name = "Study Buddy"
 
 include(":app")

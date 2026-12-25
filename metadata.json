@@ -1,6 +1,6 @@
 {
-  "name": "AI Study Hub",
-  "description": "Focused academic AI Study Hub with a discreet private vault for personal web, links, photos, and notes.",
+  "name": "Study Buddy",
+  "description": "Focused academic Study Buddy with a discreet private vault for personal web, WhatsApp, YouTube, links, photos, and notes.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -28,6 +28,7 @@ private const val PREFS_NAME = "study_hub_vault_prefs"
 private const val KEY_REGISTERED = "vaultRegistered"
 private const val KEY_USERNAME = "vaultUsername"
 private const val KEY_SECRET_CODE = "vaultSecretCode"
+private const val KEY_YOUTUBE_CODE = "vaultYoutubeCode"
 private const val KEY_STUDY_WEB_URL = "vaultStudyWebUrl"
 private const val KEY_LINKS = "vaultLinksJson"
 private const val KEY_NOTES = "vaultNotesJson"
@@ -53,6 +54,11 @@ class VaultRepository(private val context: Context) {
         }.getOrNull()
             .orEmpty()
             .ifBlank { VaultConfig.DEFAULT_SECRET_CODE }
+        val youtubeCode = runCatching {
+            prefs.getString(KEY_YOUTUBE_CODE, VaultConfig.DEFAULT_YOUTUBE_CODE)
+        }.getOrNull()
+            .orEmpty()
+            .ifBlank { VaultConfig.DEFAULT_YOUTUBE_CODE }
         val studyWebUrl = runCatching {
             prefs.getString(KEY_STUDY_WEB_URL, VaultConfig.DEFAULT_STUDY_WEB_URL)
         }.getOrNull()
@@ -62,17 +68,24 @@ class VaultRepository(private val context: Context) {
             registered = registered,
             username = username,
             secretCode = secretCode,
+            youtubeCode = youtubeCode,
             studyWebUrl = studyWebUrl
         )
     }
 
-    fun registerVault(username: String, secretCode: String): VaultConfig {
+    fun registerVault(
+        username: String,
+        secretCode: String,
+        youtubeCode: String = VaultConfig.DEFAULT_YOUTUBE_CODE
+    ): VaultConfig {
         val cleanUser = username.trim()
         val cleanCode = secretCode.trim().ifBlank { VaultConfig.DEFAULT_SECRET_CODE }
+        val cleanYtCode = youtubeCode.trim().ifBlank { VaultConfig.DEFAULT_YOUTUBE_CODE }
         prefs.edit()
             .putBoolean(KEY_REGISTERED, true)
             .putString(KEY_USERNAME, cleanUser)
             .putString(KEY_SECRET_CODE, cleanCode)
+            .putString(KEY_YOUTUBE_CODE, cleanYtCode)
             .apply()
         return getVaultConfig()
     }
@@ -81,6 +94,14 @@ class VaultRepository(private val context: Context) {
         val cleanCode = newCode.trim()
         prefs.edit()
             .putString(KEY_SECRET_CODE, cleanCode)
+            .apply()
+        return getVaultConfig()
+    }
+
+    fun updateYoutubeCode(newCode: String): VaultConfig {
+        val cleanCode = newCode.trim()
+        prefs.edit()
+            .putString(KEY_YOUTUBE_CODE, cleanCode)
             .apply()
         return getVaultConfig()
     }
@@ -107,6 +128,7 @@ class VaultRepository(private val context: Context) {
             .putBoolean(KEY_REGISTERED, false)
             .remove(KEY_USERNAME)
             .putString(KEY_SECRET_CODE, VaultConfig.DEFAULT_SECRET_CODE)
+            .putString(KEY_YOUTUBE_CODE, VaultConfig.DEFAULT_YOUTUBE_CODE)
             .apply()
         return getVaultConfig()
     }

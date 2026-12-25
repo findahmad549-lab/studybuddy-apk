@@ -71,10 +71,23 @@ import com.example.ui.theme.MidnightBg
 import com.example.ui.theme.SlateCard
 
 private const val CHROME_MOBILE_USER_AGENT =
-    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36"
 
 private const val CHROME_DESKTOP_USER_AGENT =
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
+
+fun isWhatsAppWebUrl(url: String?): Boolean {
+    val host = runCatching { Uri.parse(url.orEmpty()).host.orEmpty().lowercase() }.getOrDefault("")
+    return host == "web.whatsapp.com" || host.endsWith(".whatsapp.com") && host.startsWith("web.")
+}
+
+private fun resolveEffectiveUserAgent(url: String?, isDesktopMode: Boolean): String {
+    return if (isDesktopMode || isWhatsAppWebUrl(url)) {
+        CHROME_DESKTOP_USER_AGENT
+    } else {
+        CHROME_MOBILE_USER_AGENT
+    }
+}
 
 private class WebViewHolder {
     var instance: WebView? = null
@@ -247,6 +260,9 @@ fun VaultWebView(
                                 }
                             }
 
+                            val initialUrl = holder.lastLoadedUrl?.takeIf { webViewSessionKey > 0 } ?: url
+                            val effectiveDesktop = isDesktopMode || isWhatsAppWebUrl(initialUrl)
+
                             setInitialScale(0)
                             settings.apply {
                                 javaScriptEnabled = true
@@ -261,16 +277,12 @@ fun VaultWebView(
                                 setSupportZoom(true)
                                 builtInZoomControls = true
                                 displayZoomControls = false
-                                setSupportMultipleWindows(false)
-                                javaScriptCanOpenWindowsAutomatically = false
+                                setSupportMultipleWindows(true)
+                                javaScriptCanOpenWindowsAutomatically = true
                                 mediaPlaybackRequiresUserGesture = false
                                 cacheMode = WebSettings.LOAD_DEFAULT
                                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                                userAgentString = if (isDesktopMode) {
-                                    CHROME_DESKTOP_USER_AGENT
-                                } else {
-                                    CHROME_MOBILE_USER_AGENT
-                                }
+                                userAgentString = resolveEffectiveUserAgent(initialUrl, effectiveDesktop)
                             }
 
                             webChromeClient = object : WebChromeClient() {
@@ -278,6 +290,36 @@ fun VaultWebView(
                                     if (holder.disposed) return
                                     progress = newProgress
                                     isLoading = newProgress in 1..99
+                                }
+
+                                override fun onCreateWindow(
+                                    view: WebView?,
+                                    isDialog: Boolean,
+                                    isUserGesture: Boolean,
+                                    resultMsg: android.os.Message?
+                                ): Boolean {
+                                    val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                                    val tempWebView = WebView(ctx).apply {
+                                        webViewClient = object : WebViewClient() {
+                                            override fun shouldOverrideUrlLoading(
+                                                popupView: WebView?,
+                                                request: WebResourceRequest?
+                                            ): Boolean {
+                                                val popupUrl = request?.url?.toString()
+                                                if (!popupUrl.isNullOrBlank() &&
+                                                    (popupUrl.startsWith("http://", true) ||
+                                                        popupUrl.startsWith("https://", true))
+                                                ) {
+                                                    currentWebView.loadUrl(popupUrl)
+                                                }
+                                                runCatching { popupView?.destroy() }
+                                                return true
+                                            }
+                                        }
+                                    }
+                                    transport.webView = tempWebView
+                                    resultMsg.sendToTarget()
+                                    return true
                                 }
 
                                 override fun onShowCustomView(
@@ -522,9 +564,8 @@ fun VaultWebView(
                             setTag(R.id.webview_reload_tag, reloadTrigger)
                             setTag(R.id.webview_back_tag, backTrigger)
                             setTag(R.id.webview_forward_tag, forwardTrigger)
-                            setTag(R.id.webview_desktop_tag, isDesktopMode)
+                            setTag(R.id.webview_desktop_tag, effectiveDesktop)
                             setTag(R.id.webview_mute_tag, muteTrigger)
-                            val initialUrl = holder.lastLoadedUrl?.takeIf { webViewSessionKey > 0 } ?: url
                             holder.lastLoadedUrl = initialUrl
                             loadUrl(initialUrl)
                         }
@@ -545,17 +586,18 @@ fun VaultWebView(
                     val lastDesktop = webView.getTag(R.id.webview_desktop_tag) as? Boolean ?: false
                     val lastMute = webView.getTag(R.id.webview_mute_tag) as? Int ?: 0
 
-                    if (lastDesktop != isDesktopMode) {
-                        webView.setTag(R.id.webview_desktop_tag, isDesktopMode)
-                        webView.settings.userAgentString = if (isDesktopMode) {
-                            CHROME_DESKTOP_USER_AGENT
-                        } else {
-                            CHROME_MOBILE_USER_AGENT
-                        }
+                    val targetUrl = holder.lastLoadedUrl ?: url
+                    val effectiveDesktop = isDesktopMode || isWhatsAppWebUrl(url) || isWhatsAppWebUrl(targetUrl)
+
+                    if (lastDesktop != effectiveDesktop && lastUrl == url) {
+                        webView.setTag(R.id.webview_desktop_tag, effectiveDesktop)
+                        webView.settings.userAgentString = resolveEffectiveUserAgent(targetUrl, effectiveDesktop)
                         webView.reload()
                     } else if (lastUrl != url) {
                         webView.setTag(R.id.webview_url_tag, url)
                         webView.setTag(R.id.webview_reload_tag, reloadTrigger)
+                        webView.setTag(R.id.webview_desktop_tag, effectiveDesktop)
+                        webView.settings.userAgentString = resolveEffectiveUserAgent(url, effectiveDesktop)
                         holder.lastLoadedUrl = url
                         webView.loadUrl(url)
                     } else if (lastReload != reloadTrigger) {

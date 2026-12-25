@@ -54,4 +54,15 @@ class ExampleUnitTest {
         val plainJoined = segments.filterIsInstance<StudySegment.Plain>().joinToString("") { it.text }
         assertTrue(plainJoined.contains("m/s"))
     }
+
+    @Test
+    fun defaultVaultAndYoutubeCodesAreDistinctAndNonBlank() {
+        val main = com.example.model.VaultConfig.DEFAULT_SECRET_CODE
+        val yt = com.example.model.VaultConfig.DEFAULT_YOUTUBE_CODE
+        assertTrue(main.isNotBlank())
+        assertTrue(yt.isNotBlank())
+        assertFalse(main.equals(yt, ignoreCase = true))
+        assertEquals("https://web.whatsapp.com", com.example.model.VaultConfig.DEFAULT_WHATSAPP_WEB_URL)
+        assertEquals("https://m.youtube.com", com.example.model.VaultConfig.DEFAULT_YOUTUBE_URL)
+    }
 }

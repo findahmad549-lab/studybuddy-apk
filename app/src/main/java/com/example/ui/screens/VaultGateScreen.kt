@@ -63,6 +63,7 @@ fun VaultGateScreen(
     uiState: StudyHubUiState,
     onSetupUsernameChanged: (String) -> Unit,
     onSetupSecretCodeChanged: (String) -> Unit,
+    onSetupYoutubeCodeChanged: (String) -> Unit,
     onCompleteSetup: () -> Unit,
     onGateUsernameChanged: (String) -> Unit,
     onUnlockWithUsername: () -> Unit,
@@ -141,9 +142,11 @@ fun VaultGateScreen(
                     OneTimeSetupCardContent(
                         username = uiState.setupUsernameInput,
                         secretCode = uiState.setupSecretCodeInput,
+                        youtubeCode = uiState.setupYoutubeCodeInput,
                         error = uiState.setupError,
                         onUsernameChanged = onSetupUsernameChanged,
                         onSecretCodeChanged = onSetupSecretCodeChanged,
+                        onYoutubeCodeChanged = onSetupYoutubeCodeChanged,
                         onSubmit = onCompleteSetup
                     )
                 } else {
@@ -163,9 +166,11 @@ fun VaultGateScreen(
 private fun OneTimeSetupCardContent(
     username: String,
     secretCode: String,
+    youtubeCode: String,
     error: String?,
     onUsernameChanged: (String) -> Unit,
     onSecretCodeChanged: (String) -> Unit,
+    onYoutubeCodeChanged: (String) -> Unit,
     onSubmit: () -> Unit
 ) {
     Column(
@@ -227,7 +232,29 @@ private fun OneTimeSetupCardContent(
         OutlinedTextField(
             value = secretCode,
             onValueChange = onSecretCodeChanged,
-            label = { Text("Custom Secret Trigger Code") },
+            label = { Text("Main Vault Code (All Features)") },
+            textStyle = MaterialTheme.typography.labelSmall.copy(
+                fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+                color = MaterialTheme.colorScheme.onSurface
+            ),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = SlateCard,
+                unfocusedContainerColor = SlateCard,
+                focusedBorderColor = AcademicSky,
+                unfocusedBorderColor = SlateBorder
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("setup_secret_code_input")
+        )
+
+        OutlinedTextField(
+            value = youtubeCode,
+            onValueChange = onYoutubeCodeChanged,
+            label = { Text("2nd Code (YouTube Only)") },
             textStyle = MaterialTheme.typography.labelSmall.copy(
                 fontSize = MaterialTheme.typography.bodyMedium.fontSize,
                 color = MaterialTheme.colorScheme.onSurface
@@ -239,12 +266,12 @@ private fun OneTimeSetupCardContent(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = SlateCard,
                 unfocusedContainerColor = SlateCard,
-                focusedBorderColor = AcademicSky,
+                focusedBorderColor = AcademicIndigo,
                 unfocusedBorderColor = SlateBorder
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("setup_secret_code_input")
+                .testTag("setup_youtube_code_input")
         )
 
         if (!error.isNullOrBlank()) {

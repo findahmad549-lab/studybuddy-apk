@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">AI Study Hub</string>
+    <string name="app_name">Study Buddy</string>
     <string name="study_subtitle">Focused Academic Assistant</string>
     <string name="study_input_placeholder">Ask a study question or explore a topic…</string>
     <string name="study_image_input_placeholder">Describe an image or diagram to generate…</string>
@@ -19,6 +19,8 @@
     <string name="vault_access_title">Private Access</string>
     <string name="vault_access_subtitle">Enter your saved username to unlock your private workspace.</string>
     <string name="vault_tab_study_web">Study Web</string>
-    <string name="vault_tab_links">Instagram &amp; Links</string>
-    <string name="vault_tab_media">Photos &amp; Notes</string>
+    <string name="vault_tab_whatsapp">WhatsApp</string>
+    <string name="vault_tab_links">Links</string>
+    <string name="vault_tab_media">Media</string>
+    <string name="youtube_only_title">YouTube</string>
 </resources>

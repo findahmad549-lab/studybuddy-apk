@@ -30,8 +30,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.Language
@@ -125,6 +128,7 @@ fun VaultSpaceScreen(
     onLockAndReturn: () -> Unit,
     onOpenSettings: (Boolean) -> Unit,
     onUpdateSecretCode: (String) -> Unit,
+    onUpdateYoutubeCode: (String) -> Unit,
     onUpdateStudyWebUrl: (String) -> Unit,
     onResetRegistration: () -> Unit,
     onAddCustomLink: (title: String, url: String) -> Unit,
@@ -146,6 +150,12 @@ fun VaultSpaceScreen(
     var studyWebLiveUrl by remember(uiState.vaultConfig.studyWebUrl) {
         mutableStateOf(uiState.vaultConfig.studyWebUrl)
     }
+    var whatsAppResumeUrl by remember {
+        mutableStateOf(VaultConfig.DEFAULT_WHATSAPP_WEB_URL)
+    }
+    var whatsAppLiveUrl by remember {
+        mutableStateOf(VaultConfig.DEFAULT_WHATSAPP_WEB_URL)
+    }
     var previewResumeUrl by remember(uiState.activePreviewLink?.id, uiState.activePreviewLink?.url) {
         mutableStateOf(uiState.activePreviewLink?.url)
     }
@@ -156,6 +166,8 @@ fun VaultSpaceScreen(
     val fullscreenUrl = when {
         uiState.isWebFullscreen && uiState.activeVaultTab == VaultTab.STUDY_WEB ->
             studyWebLiveUrl
+        uiState.isWebFullscreen && uiState.activeVaultTab == VaultTab.WHATSAPP ->
+            whatsAppLiveUrl
         uiState.isWebFullscreen && uiState.activeVaultTab == VaultTab.LINKS &&
             uiState.activePreviewLink != null ->
             previewLiveUrl ?: uiState.activePreviewLink.url
@@ -168,10 +180,11 @@ fun VaultSpaceScreen(
             uiState.showSettingsDialog -> onOpenSettings(false)
             uiState.lightboxPhoto != null -> onOpenLightbox(null)
             uiState.isWebFullscreen -> {
-                if (uiState.activeVaultTab == VaultTab.STUDY_WEB) {
-                    studyWebResumeUrl = studyWebLiveUrl
-                } else if (uiState.activeVaultTab == VaultTab.LINKS) {
-                    previewResumeUrl = previewLiveUrl
+                when (uiState.activeVaultTab) {
+                    VaultTab.STUDY_WEB -> studyWebResumeUrl = studyWebLiveUrl
+                    VaultTab.WHATSAPP -> whatsAppResumeUrl = whatsAppLiveUrl
+                    VaultTab.LINKS -> previewResumeUrl = previewLiveUrl
+                    VaultTab.MEDIA_NOTES -> Unit
                 }
                 onSetWebFullscreen(false)
             }
@@ -183,20 +196,30 @@ fun VaultSpaceScreen(
     if (fullscreenUrl != null) {
         InAppFullscreenWebScreen(
             url = fullscreenUrl,
+            defaultDesktopMode = uiState.activeVaultTab == VaultTab.WHATSAPP,
             onCurrentUrlChanged = { navigatedUrl ->
-                if (uiState.activeVaultTab == VaultTab.STUDY_WEB) {
-                    studyWebLiveUrl = navigatedUrl
-                } else if (uiState.activeVaultTab == VaultTab.LINKS) {
-                    previewLiveUrl = navigatedUrl
+                when (uiState.activeVaultTab) {
+                    VaultTab.STUDY_WEB -> studyWebLiveUrl = navigatedUrl
+                    VaultTab.WHATSAPP -> whatsAppLiveUrl = navigatedUrl
+                    VaultTab.LINKS -> previewLiveUrl = navigatedUrl
+                    VaultTab.MEDIA_NOTES -> Unit
                 }
             },
             onExitFullscreen = { latestUrl ->
-                if (uiState.activeVaultTab == VaultTab.STUDY_WEB) {
-                    studyWebLiveUrl = latestUrl
-                    studyWebResumeUrl = latestUrl
-                } else if (uiState.activeVaultTab == VaultTab.LINKS) {
-                    previewLiveUrl = latestUrl
-                    previewResumeUrl = latestUrl
+                when (uiState.activeVaultTab) {
+                    VaultTab.STUDY_WEB -> {
+                        studyWebLiveUrl = latestUrl
+                        studyWebResumeUrl = latestUrl
+                    }
+                    VaultTab.WHATSAPP -> {
+                        whatsAppLiveUrl = latestUrl
+                        whatsAppResumeUrl = latestUrl
+                    }
+                    VaultTab.LINKS -> {
+                        previewLiveUrl = latestUrl
+                        previewResumeUrl = latestUrl
+                    }
+                    VaultTab.MEDIA_NOTES -> Unit
                 }
                 onSetWebFullscreen(false)
             },
@@ -269,10 +292,12 @@ fun VaultSpaceScreen(
                             VaultTabContent(
                                 uiState = uiState,
                                 studyWebUrlToLoad = studyWebResumeUrl,
+                                whatsAppUrlToLoad = whatsAppResumeUrl,
                                 previewUrlToLoad = previewResumeUrl,
                                 onEnterFullscreen = { onSetWebFullscreen(true) },
                                 onOpenEditStudyUrl = { showEditUrlDialog = true },
                                 onStudyWebUrlChanged = { studyWebLiveUrl = it },
+                                onWhatsAppUrlChanged = { whatsAppLiveUrl = it },
                                 onPreviewUrlChanged = { previewLiveUrl = it },
                                 onAddCustomLink = onAddCustomLink,
                                 onDeleteCustomLink = onDeleteCustomLink,
@@ -298,10 +323,12 @@ fun VaultSpaceScreen(
                         VaultTabContent(
                             uiState = uiState,
                             studyWebUrlToLoad = studyWebResumeUrl,
+                            whatsAppUrlToLoad = whatsAppResumeUrl,
                             previewUrlToLoad = previewResumeUrl,
                             onEnterFullscreen = { onSetWebFullscreen(true) },
                             onOpenEditStudyUrl = { showEditUrlDialog = true },
                             onStudyWebUrlChanged = { studyWebLiveUrl = it },
+                            onWhatsAppUrlChanged = { whatsAppLiveUrl = it },
                             onPreviewUrlChanged = { previewLiveUrl = it },
                             onAddCustomLink = onAddCustomLink,
                             onDeleteCustomLink = onDeleteCustomLink,
@@ -373,9 +400,11 @@ fun VaultSpaceScreen(
     if (uiState.showSettingsDialog) {
         VaultSettingsDialog(
             currentSecretCode = uiState.vaultConfig.secretCode,
+            currentYoutubeCode = uiState.vaultConfig.youtubeCode,
             currentStudyWebUrl = uiState.vaultConfig.studyWebUrl,
             onDismiss = { onOpenSettings(false) },
             onSaveSecretCode = onUpdateSecretCode,
+            onSaveYoutubeCode = onUpdateYoutubeCode,
             onSaveStudyWebUrl = onUpdateStudyWebUrl,
             onResetRegistration = onResetRegistration
         )
@@ -385,6 +414,7 @@ fun VaultSpaceScreen(
 @Composable
 private fun InAppFullscreenWebScreen(
     url: String,
+    defaultDesktopMode: Boolean = false,
     onCurrentUrlChanged: (String) -> Unit,
     onExitFullscreen: (String) -> Unit,
     onEditUrl: (() -> Unit)?,
@@ -396,7 +426,7 @@ private fun InAppFullscreenWebScreen(
     var forwardNonce by remember { mutableIntStateOf(0) }
     var muteNonce by remember { mutableIntStateOf(0) }
     var isMuted by remember { mutableStateOf(false) }
-    var isDesktopMode by remember { mutableStateOf(false) }
+    var isDesktopMode by remember(url, defaultDesktopMode) { mutableStateOf(defaultDesktopMode) }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
     var activeUrl by remember(url) { mutableStateOf(url) }
@@ -842,10 +872,12 @@ private fun VaultHeader(
 private fun VaultTabContent(
     uiState: StudyHubUiState,
     studyWebUrlToLoad: String,
+    whatsAppUrlToLoad: String,
     previewUrlToLoad: String?,
     onEnterFullscreen: () -> Unit,
     onOpenEditStudyUrl: () -> Unit,
     onStudyWebUrlChanged: (String) -> Unit,
+    onWhatsAppUrlChanged: (String) -> Unit,
     onPreviewUrlChanged: (String) -> Unit,
     onAddCustomLink: (title: String, url: String) -> Unit,
     onDeleteCustomLink: (String) -> Unit,
@@ -866,6 +898,14 @@ private fun VaultTabContent(
                 onCurrentUrlChanged = onStudyWebUrlChanged,
                 onEnterFullscreen = onEnterFullscreen,
                 onEditUrl = onOpenEditStudyUrl
+            )
+        }
+
+        VaultTab.WHATSAPP -> {
+            WhatsAppWebTab(
+                whatsAppUrl = whatsAppUrlToLoad,
+                onCurrentUrlChanged = onWhatsAppUrlChanged,
+                onEnterFullscreen = onEnterFullscreen
             )
         }
 
@@ -899,6 +939,157 @@ private fun VaultTabContent(
                 onDeleteNote = onDeleteNote
             )
         }
+    }
+}
+
+@Composable
+private fun WhatsAppWebTab(
+    whatsAppUrl: String,
+    onCurrentUrlChanged: (String) -> Unit,
+    onEnterFullscreen: () -> Unit
+) {
+    var reloadNonce by remember { mutableIntStateOf(0) }
+    var backNonce by remember { mutableIntStateOf(0) }
+    var forwardNonce by remember { mutableIntStateOf(0) }
+    var isDesktopMode by remember { mutableStateOf(true) }
+    var canGoBack by remember { mutableStateOf(false) }
+    var canGoForward by remember { mutableStateOf(false) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(SlateCard.copy(alpha = 0.72f))
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                if (canGoBack) {
+                    IconButton(
+                        onClick = { backNonce++ },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = "Back in WhatsApp",
+                            tint = VaultEmerald,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                if (canGoForward) {
+                    IconButton(
+                        onClick = { forwardNonce++ },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                            contentDescription = "Forward in WhatsApp",
+                            tint = VaultEmerald,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(VaultEmerald)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "WhatsApp Web",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Desktop mode • Scan QR via Linked Devices",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { isDesktopMode = !isDesktopMode },
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(if (isDesktopMode) VaultEmerald.copy(alpha = 0.16f) else SlateCard)
+                ) {
+                    Icon(
+                        imageVector = if (isDesktopMode) {
+                            Icons.Outlined.DesktopWindows
+                        } else {
+                            Icons.Outlined.Smartphone
+                        },
+                        contentDescription = "Toggle Desktop Mode",
+                        tint = if (isDesktopMode) VaultEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+                IconButton(
+                    onClick = { reloadNonce++ },
+                    modifier = Modifier
+                        .size(30.dp)
+                        .testTag("whatsapp_web_reload_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = "Reload WhatsApp Web",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Button(
+                    onClick = onEnterFullscreen,
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = VaultEmerald,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier
+                        .height(30.dp)
+                        .testTag("whatsapp_web_fullscreen_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Fullscreen,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Full", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+
+        VaultWebView(
+            url = whatsAppUrl,
+            reloadTrigger = reloadNonce,
+            backTrigger = backNonce,
+            forwardTrigger = forwardNonce,
+            isDesktopMode = isDesktopMode,
+            onCanGoBackChanged = { canGoBack = it },
+            onCanGoForwardChanged = { canGoForward = it },
+            onCurrentUrlChanged = onCurrentUrlChanged,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        )
     }
 }
 
@@ -1496,13 +1687,16 @@ private fun AddCustomLinkDialog(
 @Composable
 private fun VaultSettingsDialog(
     currentSecretCode: String,
+    currentYoutubeCode: String,
     currentStudyWebUrl: String,
     onDismiss: () -> Unit,
     onSaveSecretCode: (String) -> Unit,
+    onSaveYoutubeCode: (String) -> Unit,
     onSaveStudyWebUrl: (String) -> Unit,
     onResetRegistration: () -> Unit
 ) {
     var codeInput by remember(currentSecretCode) { mutableStateOf(currentSecretCode) }
+    var youtubeCodeInput by remember(currentYoutubeCode) { mutableStateOf(currentYoutubeCode) }
     var webUrlInput by remember(currentStudyWebUrl) { mutableStateOf(currentStudyWebUrl) }
     var confirmReset by remember { mutableStateOf(false) }
 
@@ -1515,8 +1709,10 @@ private fun VaultSettingsDialog(
                 .border(1.dp, SlateBorder, RoundedCornerShape(22.dp))
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
                     text = "Vault Settings",
@@ -1527,7 +1723,7 @@ private fun VaultSettingsDialog(
                 OutlinedTextField(
                     value = codeInput,
                     onValueChange = { codeInput = it },
-                    label = { Text("Secret Trigger Code") },
+                    label = { Text("Main Vault Code (All Features)") },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.labelSmall.copy(
                         fontSize = MaterialTheme.typography.bodyMedium.fontSize,
@@ -1556,7 +1752,42 @@ private fun VaultSettingsDialog(
                         .fillMaxWidth()
                         .testTag("settings_update_code_button")
                 ) {
-                    Text("Update Secret Code")
+                    Text("Update Main Vault Code")
+                }
+
+                OutlinedTextField(
+                    value = youtubeCodeInput,
+                    onValueChange = { youtubeCodeInput = it },
+                    label = { Text("2nd Code (YouTube Only)") },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = SlateCard,
+                        unfocusedContainerColor = SlateCard,
+                        focusedBorderColor = AcademicIndigo,
+                        unfocusedBorderColor = SlateBorder
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_youtube_code_input")
+                )
+
+                Button(
+                    onClick = { onSaveYoutubeCode(youtubeCodeInput) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AcademicIndigo,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_update_youtube_code_button")
+                ) {
+                    Text("Update 2nd YouTube Code")
                 }
 
                 OutlinedTextField(
@@ -1568,7 +1799,7 @@ private fun VaultSettingsDialog(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = SlateCard,
                         unfocusedContainerColor = SlateCard,
-                        focusedBorderColor = AcademicIndigo,
+                        focusedBorderColor = AcademicSky,
                         unfocusedBorderColor = SlateBorder
                     ),
                     modifier = Modifier.fillMaxWidth()
@@ -1598,7 +1829,7 @@ private fun VaultSettingsDialog(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "This resets your saved username and restores the default trigger code (#STUDY#2026).",
+                            text = "This resets your saved username and restores default codes (#STUDY#2026 & #YT#2026).",
                             style = MaterialTheme.typography.bodySmall,
                             color = RoseError
                         )
@@ -1637,6 +1868,7 @@ private fun VaultSettingsDialog(
 
 private fun vaultTabIcon(tab: VaultTab): ImageVector = when (tab) {
     VaultTab.STUDY_WEB -> Icons.Outlined.ChatBubbleOutline
+    VaultTab.WHATSAPP -> Icons.Outlined.Forum
     VaultTab.LINKS -> Icons.Outlined.Language
     VaultTab.MEDIA_NOTES -> Icons.Outlined.PhotoLibrary
 }

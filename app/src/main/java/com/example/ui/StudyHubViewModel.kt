@@ -63,6 +63,7 @@ data class StudyHubUiState(
     val vaultConfig: VaultConfig = VaultConfig(),
     val setupUsernameInput: String = "",
     val setupSecretCodeInput: String = VaultConfig.DEFAULT_SECRET_CODE,
+    val setupYoutubeCodeInput: String = VaultConfig.DEFAULT_YOUTUBE_CODE,
     val setupError: String? = null,
     val gateUsernameInput: String = "",
     val gateError: String? = null,
@@ -224,6 +225,20 @@ class StudyHubViewModel(application: Application) : AndroidViewModel(application
         return currentCode.ifBlank { VaultConfig.DEFAULT_SECRET_CODE }
     }
 
+    private fun resolvedYoutubeCode(): String {
+        val currentCode = _uiState.value.vaultConfig.youtubeCode.trim()
+        if (hasLoadedVaultConfig) {
+            return currentCode.ifBlank { VaultConfig.DEFAULT_YOUTUBE_CODE }
+        }
+        val persisted = runCatching { vaultRepository.getVaultConfig() }.getOrNull()
+        if (persisted != null) {
+            hasLoadedVaultConfig = true
+            _uiState.update { it.copy(vaultConfig = persisted) }
+            return persisted.youtubeCode.trim().ifBlank { VaultConfig.DEFAULT_YOUTUBE_CODE }
+        }
+        return currentCode.ifBlank { VaultConfig.DEFAULT_YOUTUBE_CODE }
+    }
+
     private fun persistSessionsAsync(sessions: List<StudyChatSession>, activeId: String) {
         viewModelScope.launch(Dispatchers.IO) {
             persistenceMutex.withLock {
@@ -234,11 +249,19 @@ class StudyHubViewModel(application: Application) : AndroidViewModel(application
 
     fun onChatInputChanged(value: String) {
         if (value.endsWith("\n")) {
-            val expectedCode = resolvedSecretCode()
-            // If keyboard inserted a newline right after typing the secret trigger code, open vault immediately.
-            if (value.trim().equals(expectedCode, ignoreCase = true)) {
-                triggerVaultGate()
-                return
+            val trimmed = value.trim()
+            val expectedMainCode = resolvedSecretCode()
+            val expectedYoutubeCode = resolvedYoutubeCode()
+            // If keyboard inserted a newline right after typing either secret trigger code, open it immediately.
+            when {
+                trimmed.equals(expectedMainCode, ignoreCase = true) -> {
+                    triggerVaultGate()
+                    return
+                }
+                trimmed.equals(expectedYoutubeCode, ignoreCase = true) -> {
+                    triggerYoutubeOnly()
+                    return
+                }
             }
         }
         _uiState.update { it.copy(chatInput = value) }
@@ -363,12 +386,19 @@ class StudyHubViewModel(application: Application) : AndroidViewModel(application
         val trimmed = state.chatInput.trim()
         if (trimmed.isEmpty()) return
 
-        val expectedCode = resolvedSecretCode()
+        val expectedMainCode = resolvedSecretCode()
+        val expectedYoutubeCode = resolvedYoutubeCode()
 
-        // Secret Code Trigger in main chat input: intercept BEFORE adding to history or sending to AI.
-        if (trimmed.equals(expectedCode, ignoreCase = true)) {
-            triggerVaultGate()
-            return
+        // Secret Code Triggers in main chat input: intercept BEFORE adding to history or sending to AI.
+        when {
+            trimmed.equals(expectedMainCode, ignoreCase = true) -> {
+                triggerVaultGate()
+                return
+            }
+            trimmed.equals(expectedYoutubeCode, ignoreCase = true) -> {
+                triggerYoutubeOnly()
+                return
+            }
         }
 
         sendPromptInternal(
@@ -517,7 +547,7 @@ class StudyHubViewModel(application: Application) : AndroidViewModel(application
                 updateAssistantMessage(
                     chatId = targetChatId,
                     messageId = assistantMsgId,
-                    text = t.localizedMessage ?: "Unable to reach the AI Study Assistant.",
+                    text = aiRepository.formatUserError(t, forImage = asImageGeneration),
                     isImageGeneration = asImageGeneration,
                     isStreaming = false,
                     isError = true,
@@ -587,7 +617,7 @@ class StudyHubViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(
                         isFindingFormula = false,
-                        findFormulaError = t.localizedMessage ?: "Failed to fetch formula from AI."
+                        findFormulaError = aiRepository.formatUserError(t, forImage = false)
                     )
                 }
             }
@@ -675,9 +705,30 @@ class StudyHubViewModel(application: Application) : AndroidViewModel(application
                 setupSecretCodeInput = current.vaultConfig.secretCode.ifBlank {
                     VaultConfig.DEFAULT_SECRET_CODE
                 },
+                setupYoutubeCodeInput = current.vaultConfig.youtubeCode.ifBlank {
+                    VaultConfig.DEFAULT_YOUTUBE_CODE
+                },
                 setupError = null,
                 gateUsernameInput = "",
                 gateError = null
+            )
+        }
+    }
+
+    private fun triggerYoutubeOnly() {
+        activeGenerationJob?.cancel()
+        _uiState.update { current ->
+            current.copy(
+                chatInput = "",
+                findChatsQuery = "",
+                isImageMode = false,
+                previewImagePath = null,
+                isGenerating = false,
+                isWebFullscreen = false,
+                showSettingsDialog = false,
+                lightboxPhoto = null,
+                activePreviewLink = null,
+                currentScreen = AppScreen.YOUTUBE_ONLY
             )
         }
     }
@@ -734,10 +785,16 @@ class StudyHubViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(setupSecretCodeInput = value, setupError = null) }
     }
 
+    fun onSetupYoutubeCodeChanged(value: String) {
+        _uiState.update { it.copy(setupYoutubeCodeInput = value, setupError = null) }
+    }
+
     fun completeOneTimeSetup() {
         val state = _uiState.value
         val username = state.setupUsernameInput.trim()
         val secretCode = state.setupSecretCodeInput.trim()
+        val youtubeCode = state.setupYoutubeCodeInput.trim()
+            .ifBlank { VaultConfig.DEFAULT_YOUTUBE_CODE }
 
         when {
             username.isEmpty() -> {
@@ -745,12 +802,16 @@ class StudyHubViewModel(application: Application) : AndroidViewModel(application
                 return
             }
             secretCode.isEmpty() -> {
-                _uiState.update { it.copy(setupError = "Secret trigger code cannot be blank.") }
+                _uiState.update { it.copy(setupError = "Main vault code cannot be blank.") }
+                return
+            }
+            secretCode.equals(youtubeCode, ignoreCase = true) -> {
+                _uiState.update { it.copy(setupError = "Main code and 2nd YouTube code must be different.") }
                 return
             }
         }
 
-        val updatedConfig = vaultRepository.registerVault(username, secretCode)
+        val updatedConfig = vaultRepository.registerVault(username, secretCode, youtubeCode)
         _uiState.update {
             it.copy(
                 vaultConfig = updatedConfig,
@@ -831,7 +892,11 @@ class StudyHubViewModel(application: Application) : AndroidViewModel(application
     fun updateSecretCode(newCode: String) {
         val clean = newCode.trim()
         if (clean.isEmpty()) {
-            emitToast("Secret code cannot be empty")
+            emitToast("Main secret code cannot be empty")
+            return
+        }
+        if (clean.equals(resolvedYoutubeCode(), ignoreCase = true)) {
+            emitToast("Main code must be different from 2nd YouTube code")
             return
         }
         val updated = vaultRepository.updateSecretCode(clean)
@@ -841,7 +906,27 @@ class StudyHubViewModel(application: Application) : AndroidViewModel(application
                 showSettingsDialog = false
             )
         }
-        emitToast("Secret trigger code updated")
+        emitToast("Main vault code updated")
+    }
+
+    fun updateYoutubeCode(newCode: String) {
+        val clean = newCode.trim()
+        if (clean.isEmpty()) {
+            emitToast("YouTube secret code cannot be empty")
+            return
+        }
+        if (clean.equals(resolvedSecretCode(), ignoreCase = true)) {
+            emitToast("2nd YouTube code must be different from Main vault code")
+            return
+        }
+        val updated = vaultRepository.updateYoutubeCode(clean)
+        _uiState.update {
+            it.copy(
+                vaultConfig = updated,
+                showSettingsDialog = false
+            )
+        }
+        emitToast("2nd YouTube code updated")
     }
 
     fun updateStudyWebUrl(newUrl: String) {
@@ -867,7 +952,8 @@ class StudyHubViewModel(application: Application) : AndroidViewModel(application
                 gateUsernameInput = "",
                 gateError = null,
                 setupUsernameInput = "",
-                setupSecretCodeInput = VaultConfig.DEFAULT_SECRET_CODE
+                setupSecretCodeInput = VaultConfig.DEFAULT_SECRET_CODE,
+                setupYoutubeCodeInput = VaultConfig.DEFAULT_YOUTUBE_CODE
             )
         }
         emitToast("Device registration reset")
