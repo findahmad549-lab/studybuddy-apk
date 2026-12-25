@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">AI Study Hub</string>
+    <string name="study_subtitle">Focused Academic Assistant</string>
+    <string name="study_input_placeholder">Ask a study question or explore a topic…</string>
+    <string name="study_image_input_placeholder">Describe an image or diagram to generate…</string>
+    <string name="study_send_cd">Send message</string>
+    <string name="study_new_chat_cd">New study chat</string>
+    <string name="study_drawer_cd">Open navigation drawer</string>
+    <string name="study_image_mode_cd">Toggle AI image creation</string>
+    <string name="study_find_chats">Find Chats</string>
+    <string name="study_find_chats_placeholder">Find chats…</string>
+    <string name="study_chats_sheet_title">My Chats</string>
+    <string name="formula_vault_title">Class 10 Formula Vault</string>
+    <string name="formula_vault_subtitle">All Subjects • NCERT Class 10th</string>
+    <string name="vault_lock_back">Lock / Back to Study</string>
+    <string name="vault_settings_cd">Vault settings</string>
+    <string name="vault_setup_title">One-Time Setup</string>
+    <string name="vault_setup_subtitle">Configure your private space credentials on this device.</string>
+    <string name="vault_access_title">Private Access</string>
+    <string name="vault_access_subtitle">Enter your saved username to unlock your private workspace.</string>
+    <string name="vault_tab_study_web">Study Web</string>
+    <string name="vault_tab_links">Instagram &amp; Links</string>
+    <string name="vault_tab_media">Photos &amp; Notes</string>
+</resources>

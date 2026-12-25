@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="webview_url_tag" type="id" />
+    <item name="webview_reload_tag" type="id" />
+    <item name="webview_back_tag" type="id" />
+    <item name="webview_forward_tag" type="id" />
+    <item name="webview_desktop_tag" type="id" />
+    <item name="webview_mute_tag" type="id" />
+</resources>

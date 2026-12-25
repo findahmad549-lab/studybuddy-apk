@@ -1,0 +1,6 @@
+{
+  "name": "AI Study Hub",
+  "description": "Focused academic AI Study Hub with a discreet private vault for personal web, links, photos, and notes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
