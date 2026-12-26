@@ -19,6 +19,40 @@ private const val PENDING_RECAPTCHA_PLACEHOLDER = "recaptcha-site-key-pending-pu
 private const val INIT_PREFS_NAME = "study_buddy_app_check_prefs"
 private const val KEY_HAS_INTENT_DEBUG_TOKEN = "has_intent_debug_token"
 
+@Volatile
+private var isAppCheckInstalled: Boolean = false
+
+fun ensureFirebaseInitialized(context: Context): FirebaseApp? {
+    val appContext = context.applicationContext ?: context
+    FirebaseApp.getApps(appContext).firstOrNull()?.let { return it }
+    return try {
+        val initialized = FirebaseApp.initializeApp(appContext)
+        if (initialized == null) {
+            val hasGoogleAppId = appContext.resources.getIdentifier(
+                "google_app_id",
+                "string",
+                appContext.packageName
+            ) != 0
+            Log.e(
+                TAG,
+                "FirebaseApp.initializeApp returned null (google_app_id present=$hasGoogleAppId). " +
+                    "Ensure app/google-services.json is included when building the APK."
+            )
+        }
+        initialized
+    } catch (t: Throwable) {
+        if (t is VirtualMachineError) throw t
+        Log.e(TAG, "FirebaseApp.initializeApp threw an error", t)
+        null
+    }
+}
+
+fun ensureAppCheckConfigured(context: Context) {
+    if (!isAppCheckInstalled) {
+        configureAppCheck(context, null)
+    }
+}
+
 private fun resolveRecaptchaSiteKey(context: Context): String? {
     val resId = context.resources.getIdentifier(
         RECAPTCHA_SITE_KEY_RES,
@@ -37,6 +71,7 @@ private fun installRecaptchaIfAvailable(context: Context): Boolean {
         FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
             RecaptchaAppCheckProviderFactory.getInstance(siteKey)
         )
+        isAppCheckInstalled = true
         Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
         return true
     }
@@ -46,8 +81,10 @@ private fun installRecaptchaIfAvailable(context: Context): Boolean {
 
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
-        if (FirebaseApp.getApps(context).isEmpty()) {
-            FirebaseApp.initializeApp(context)
+        val app = ensureFirebaseInitialized(context)
+        if (app == null) {
+            Log.e(TAG, "Skipping App Check setup because FirebaseApp is not initialized.")
+            return
         }
 
         if (BuildConfig.DEBUG) {
@@ -55,7 +92,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             val initPrefs = context.getSharedPreferences(INIT_PREFS_NAME, Context.MODE_PRIVATE)
 
             if (!debugToken.isNullOrEmpty()) {
-                val persistenceKey = FirebaseApp.getInstance().persistenceKey
+                val persistenceKey = app.persistenceKey
                 val prefs = context.getSharedPreferences(
                     "$DEBUG_STORE_PREFIX$persistenceKey",
                     Context.MODE_PRIVATE
@@ -75,12 +112,14 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                     DebugAppCheckProviderFactory.getInstance()
                 )
+                isAppCheckInstalled = true
                 Log.d(TAG, "App Check debug secret configured; DebugAppCheckProviderFactory installed.")
             } else if (initPrefs.getBoolean(KEY_HAS_INTENT_DEBUG_TOKEN, false)) {
                 // Relaunch in an environment that previously supplied a verified debug token.
                 FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                     DebugAppCheckProviderFactory.getInstance()
                 )
+                isAppCheckInstalled = true
                 Log.d(TAG, "Reusing verified debug token with DebugAppCheckProviderFactory.")
             } else {
                 // Standalone debug APK (e.g. built via GitHub Actions and installed directly on a phone):
@@ -91,6 +130,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                         DebugAppCheckProviderFactory.getInstance()
                     )
+                    isAppCheckInstalled = true
                 }
             }
         } else {

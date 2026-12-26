@@ -1,5 +1,6 @@
 package com.example.ai
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
 import com.google.firebase.Firebase
@@ -51,7 +52,29 @@ data class StudyChatTurn(
     val text: String
 )
 
-class StudyAiRepository {
+class StudyAiRepository(
+    private val context: Context? = null
+) {
+
+    private fun ensureFirebaseReady() {
+        val targetContext = context?.applicationContext ?: context ?: return
+        val app = ensureFirebaseInitialized(targetContext)
+        if (app == null) {
+            val hasGoogleAppId = targetContext.resources.getIdentifier(
+                "google_app_id",
+                "string",
+                targetContext.packageName
+            ) != 0
+            val message = if (!hasGoogleAppId) {
+                "Firebase config (app/google-services.json) was missing when this APK was compiled, " +
+                    "so google_app_id is not bundled in com.aistudio.studyhub.qxkmzp."
+            } else {
+                "Default FirebaseApp could not be initialized in com.aistudio.studyhub.qxkmzp."
+            }
+            throw IllegalStateException(message)
+        }
+        ensureAppCheckConfigured(targetContext)
+    }
 
     private val tutorInstruction: Content by lazy {
         content {
@@ -175,6 +198,7 @@ class StudyAiRepository {
             }
         }
 
+        ensureFirebaseReady()
         return runWithFallback { model ->
             val chat = model.startChat(history = sdkHistory)
             val accumulatedText = StringBuilder()
@@ -212,6 +236,7 @@ class StudyAiRepository {
             4. Quick Solved Class 10th Example (2-3 clean steps):
         """.trimIndent()
 
+        ensureFirebaseReady()
         return runWithFallback { model ->
             val accumulatedText = StringBuilder()
             model.generateContentStream(formulaPrompt).collect { chunk ->
@@ -233,6 +258,7 @@ class StudyAiRepository {
         val cleanPrompt = prompt.trim()
         require(cleanPrompt.isNotEmpty()) { "Please describe the diagram or image to generate." }
 
+        ensureFirebaseReady()
         val styledPrompt = "Create a clear, high-quality educational study visual or illustration for: $cleanPrompt"
         return runWithFallback(
             primary = primaryImageModel,
@@ -264,6 +290,8 @@ class StudyAiRepository {
         val raw = error.localizedMessage?.trim().orEmpty()
         val lower = raw.lowercase()
         return when {
+            "default firebaseapp" in lower || "firebaseapp.initializeapp" in lower || "google-services.json" in lower || "google_app_id" in lower ->
+                "Firebase is not configured in this APK build (app/google-services.json was missing when the APK was built). Push app/google-services.json to your GitHub repo and rebuild the APK.\nDetails: $raw"
             "app check" in lower || "403" in lower || "attestation" in lower ->
                 "Firebase App Check rejected this request. Make sure you installed the latest updated Study Buddy APK, your phone has internet + Google Play Services, and Firebase AI Logic is enabled for com.aistudio.studyhub.qxkmzp.\nDetails: $raw"
             forImage && ("billing" in lower || "blaze" in lower || "quota" in lower || "429" in lower || error is QuotaExceededException) ->

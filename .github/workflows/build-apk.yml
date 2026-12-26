@@ -42,6 +42,17 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Verify Firebase config files exist
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            echo "::error::app/google-services.json is missing! Push app/google-services.json from AI Studio so Firebase & Gemini AI work in the APK."
+            exit 1
+          fi
+          grep -q "com.aistudio.studyhub.qxkmzp" app/google-services.json || {
+            echo "::error::app/google-services.json does not contain package com.aistudio.studyhub.qxkmzp"
+            exit 1
+          }
+
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
 
@@ -50,6 +61,14 @@ jobs:
 
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
+
+      - name: Verify Google Services resources bundled in APK
+        run: |
+          VALUES_XML="app/build/generated/res/processDebugGoogleServices/values/values.xml"
+          if [ ! -f "$VALUES_XML" ] || ! grep -q "google_app_id" "$VALUES_XML"; then
+            echo "::error::google_app_id was not generated into APK resources!"
+            exit 1
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

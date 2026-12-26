@@ -132,7 +132,7 @@ class StudyHubViewModel(application: Application) : AndroidViewModel(application
     private val appContext = application.applicationContext
     private val vaultRepository by lazy { VaultRepository(appContext) }
     private val chatRepository by lazy { StudyChatRepository(appContext) }
-    private val aiRepository by lazy { StudyAiRepository() }
+    private val aiRepository by lazy { StudyAiRepository(appContext) }
 
     private val _uiState = MutableStateFlow(createFastPlaceholderState())
     val uiState: StateFlow<StudyHubUiState> = _uiState.asStateFlow()
