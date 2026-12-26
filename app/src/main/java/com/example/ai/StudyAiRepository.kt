@@ -79,17 +79,6 @@ class StudyAiRepository {
             systemInstruction = tutorInstruction
         )
 
-    private fun createImageModel(modelName: String): GenerativeModel =
-        Firebase.ai.generativeModel(
-            modelName = modelName,
-            generationConfig = generationConfig {
-                responseModalities = listOf(ResponseModality.IMAGE, ResponseModality.TEXT)
-                thinkingConfig = thinkingConfig {
-                    thinkingLevel = ThinkingLevel.MINIMAL
-                }
-            }
-        )
-
     private val primaryModel: GenerativeModel by lazy {
         createModel(modelName = "gemini-4-hydrogen", level = ThinkingLevel.LOW)
     }
@@ -99,11 +88,25 @@ class StudyAiRepository {
     }
 
     private val primaryImageModel: GenerativeModel by lazy {
-        createImageModel(modelName = "gemini-nano-banana-2.1")
+        Firebase.ai.generativeModel(
+            modelName = "gemini-nano-banana-2.1",
+            generationConfig = generationConfig {
+                responseModalities = listOf(ResponseModality.IMAGE, ResponseModality.TEXT)
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = ThinkingLevel.MINIMAL
+                }
+            }
+        )
     }
 
     private val fallbackImageModel: GenerativeModel by lazy {
-        createImageModel(modelName = "gemini-3.1-flash-lite-image")
+        // Safest zero-config baseline for Lite image generation.
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.1-flash-lite-image",
+            generationConfig = generationConfig {
+                responseModalities = listOf(ResponseModality.IMAGE)
+            }
+        )
     }
 
     private fun isTransientAiFailure(e: Exception): Boolean {
@@ -262,9 +265,9 @@ class StudyAiRepository {
         val lower = raw.lowercase()
         return when {
             "app check" in lower || "403" in lower || "attestation" in lower ->
-                "AI verification (Firebase App Check 403) rejected this build. If you installed a Debug APK directly outside AI Studio preview, use a signed Release build or confirm Firebase AI Logic setup.\nDetails: $raw"
+                "Firebase App Check rejected this request. Make sure you installed the latest updated Study Buddy APK, your phone has internet + Google Play Services, and Firebase AI Logic is enabled for com.aistudio.studyhub.qxkmzp.\nDetails: $raw"
             forImage && ("billing" in lower || "blaze" in lower || "quota" in lower || "429" in lower || error is QuotaExceededException) ->
-                "AI image generation requires Firebase Blaze billing or hit rate limits.\nDetails: $raw"
+                "AI image generation requires Firebase Blaze (pay-as-you-go) billing or hit rate limits.\nDetails: $raw"
             "network" in lower || "unable to resolve host" in lower || "connect" in lower ->
                 "Network connection failed while reaching Gemini AI. Check internet and try again."
             raw.isNotBlank() -> raw
