@@ -54,10 +54,13 @@ jobs:
             elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
               printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
               echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
+            elif [ -f app/firebase-config.b64 ]; then
+              base64 -d app/firebase-config.b64 > app/google-services.json
+              echo "Restored app/google-services.json from app/firebase-config.b64."
             fi
           fi
           if [ ! -f app/google-services.json ]; then
-            echo "::error::app/google-services.json is missing! AI Studio omits google-services.json when pushing to GitHub. Add a GitHub Repository Secret named GOOGLE_SERVICES_JSON (Settings -> Secrets and variables -> Actions) containing app/google-services.json, or upload app/google-services.json to the repo."
+            echo "::error::app/google-services.json is missing! Push app/firebase-config.b64 or add a GitHub Repository Secret named GOOGLE_SERVICES_JSON."
             exit 1
           fi
           grep -q "com.aistudio.studyhub.qxkmzp" app/google-services.json || {
