@@ -163,15 +163,29 @@ fun VaultSpaceScreen(
         mutableStateOf(uiState.activePreviewLink?.url)
     }
 
-    val fullscreenUrl = when {
-        uiState.isWebFullscreen && uiState.activeVaultTab == VaultTab.STUDY_WEB ->
-            studyWebLiveUrl
-        uiState.isWebFullscreen && uiState.activeVaultTab == VaultTab.WHATSAPP ->
-            whatsAppLiveUrl
-        uiState.isWebFullscreen && uiState.activeVaultTab == VaultTab.LINKS &&
-            uiState.activePreviewLink != null ->
-            previewLiveUrl ?: uiState.activePreviewLink.url
-        else -> null
+    // Snapshot the URL once when entering fullscreen so SPA URL updates (e.g. Telegram/Instagram/WhatsApp)
+    // never feed back into InAppFullscreenWebScreen and cause an infinite refresh loop.
+    val studyWebKey = if (uiState.activeVaultTab == VaultTab.STUDY_WEB) {
+        uiState.vaultConfig.studyWebUrl
+    } else {
+        ""
+    }
+    val fullscreenUrl = remember(
+        uiState.isWebFullscreen,
+        uiState.activeVaultTab,
+        uiState.activePreviewLink?.id,
+        studyWebKey
+    ) {
+        when {
+            uiState.isWebFullscreen && uiState.activeVaultTab == VaultTab.STUDY_WEB ->
+                studyWebLiveUrl
+            uiState.isWebFullscreen && uiState.activeVaultTab == VaultTab.WHATSAPP ->
+                whatsAppLiveUrl
+            uiState.isWebFullscreen && uiState.activeVaultTab == VaultTab.LINKS &&
+                uiState.activePreviewLink != null ->
+                previewLiveUrl ?: uiState.activePreviewLink.url
+            else -> null
+        }
     }
 
     BackHandler {
@@ -426,10 +440,10 @@ private fun InAppFullscreenWebScreen(
     var forwardNonce by remember { mutableIntStateOf(0) }
     var muteNonce by remember { mutableIntStateOf(0) }
     var isMuted by remember { mutableStateOf(false) }
-    var isDesktopMode by remember(url, defaultDesktopMode) { mutableStateOf(defaultDesktopMode) }
+    var isDesktopMode by remember(defaultDesktopMode) { mutableStateOf(defaultDesktopMode) }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
-    var activeUrl by remember(url) { mutableStateOf(url) }
+    var activeUrl by remember { mutableStateOf(url) }
     var showMoreControls by remember { mutableStateOf(false) }
     var isMiniMode by remember { mutableStateOf(false) }
 
@@ -1243,8 +1257,11 @@ private fun LinksTab(
     var previewForwardNonce by remember { mutableIntStateOf(0) }
     var previewCanGoBack by remember { mutableStateOf(false) }
     var previewCanGoForward by remember { mutableStateOf(false) }
+    var isDesktopMode by remember(activePreviewLink?.id) {
+        mutableStateOf(isWhatsAppWebUrl(activePreviewLink?.url))
+    }
     val startUrl = previewUrlToLoad ?: activePreviewLink?.url.orEmpty()
-    var liveUrl by remember(activePreviewLink?.id, startUrl) {
+    var liveUrl by remember(activePreviewLink?.id, previewUrlToLoad) {
         mutableStateOf(startUrl)
     }
 
@@ -1372,38 +1389,60 @@ private fun LinksTab(
                                 )
                             }
                             IconButton(
+                                onClick = { isDesktopMode = !isDesktopMode },
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isDesktopMode) AcademicSky.copy(alpha = 0.16f)
+                                        else SlateCard
+                                    )
+                                    .testTag("links_preview_desktop_toggle_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (isDesktopMode) {
+                                        Icons.Outlined.DesktopWindows
+                                    } else {
+                                        Icons.Outlined.Smartphone
+                                    },
+                                    contentDescription = if (isDesktopMode) "Switch to mobile site" else "Switch to desktop site",
+                                    tint = if (isDesktopMode) AcademicSky else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            IconButton(
                                 onClick = onEnterFullscreen,
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(32.dp)
                                     .testTag("links_preview_fullscreen_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Fullscreen,
                                     contentDescription = "Fullscreen in app",
                                     tint = AcademicSky,
-                                    modifier = Modifier.size(19.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                             IconButton(
                                 onClick = { onOpenExternal(liveUrl.ifBlank { activePreviewLink.url }) },
-                                modifier = Modifier.size(34.dp)
+                                modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
                                     contentDescription = "Open external",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(17.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                             IconButton(
                                 onClick = { onPreviewLink(null) },
-                                modifier = Modifier.size(34.dp)
+                                modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Close,
                                     contentDescription = "Close preview",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(17.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -1414,6 +1453,7 @@ private fun LinksTab(
                         reloadTrigger = previewReloadNonce,
                         backTrigger = previewBackNonce,
                         forwardTrigger = previewForwardNonce,
+                        isDesktopMode = isDesktopMode,
                         onCanGoBackChanged = { previewCanGoBack = it },
                         onCanGoForwardChanged = { previewCanGoForward = it },
                         onCurrentUrlChanged = { updated ->
@@ -1485,7 +1525,6 @@ private fun LinksTab(
                             ) {
                                 OutlinedButton(
                                     onClick = {
-                                        previewReloadNonce++
                                         onPreviewLink(link)
                                     },
                                     shape = RoundedCornerShape(12.dp),
